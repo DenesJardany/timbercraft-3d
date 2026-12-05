@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TimberCraft 3D</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; font-family: 'Segoe UI', sans-serif; background: #1a1a2e; user-select: none; }
+        canvas { display: block; }
+        
+        /* Menus */
+        .menu {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 100;
+            color: #fff; gap: 20px;
+        }
+        .menu.hidden { display: none; }
+        .menu h1 { font-size: 48px; text-shadow: 0 0 20px #4ade80; }
+        .menu button {
+            padding: 15px 40px; font-size: 20px; border: none; border-radius: 8px;
+            background: linear-gradient(135deg, #4ade80, #22c55e); color: #1a1a2e;
+            cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: bold;
+        }
+        .menu button:hover { transform: scale(1.05); box-shadow: 0 0 20px #4ade80; }
+        .menu button:disabled { background: #555; color: #888; cursor: not-allowed; transform: none; box-shadow: none; }
+        
+        /* HUD */
+        #hud { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 50; display: none; }
+        .hotbar {
+            display: flex; gap: 4px; background: rgba(0,0,0,0.7); padding: 8px; border-radius: 12px;
+            border: 2px solid #4ade80; backdrop-filter: blur(10px);
+        }
+        .slot {
+            width: 56px; height: 56px; background: rgba(255,255,255,0.1); border-radius: 8px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            position: relative; border: 2px solid transparent; transition: all 0.2s;
+        }
+        .slot.selected { border-color: #4ade80; box-shadow: 0 0 15px #4ade80; background: rgba(74,222,128,0.2); }
+        .slot .icon { width: 36px; height: 36px; image-rendering: pixelated; }
+        .slot .count { position: absolute; bottom: 2px; right: 4px; font-size: 14px; font-weight: bold; color: #fff; text-shadow: 0 0 4px #000; }
+        .slot .key { position: absolute; top: 2px; left: 4px; font-size: 11px; color: #aaa; }
+        
+        /* Crosshair */
+        #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 50; display: none; pointer-events: none; }
+        #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+        #crosshair::before { width: 2px; height: 20px; left: -1px; top: -10px; }
+        #crosshair::after { width: 20px; height: 2px; left: -10px; top: -1px; }
+        
+        /* Inventory */
+        #inventory { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 80; display: none; }
+        .inventory-panel {
+            background: rgba(20,20,40,0.95); border: 2px solid #4ade80; border-radius: 16px;
+            padding: 20px; min-width: 460px; backdrop-filter: blur(20px);
+            box-shadow: 0 0 40px rgba(74,222,128,0.3); color: #fff;
+        }
+        .inv-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .inv-header h2 { color: #4ade80; }
+        .inv-close { background: none; border: none; color: #aaa; font-size: 24px; cursor: pointer; }
+        .inv-close:hover { color: #4ade80; }
+        .inv-hint { font-size: 12px; color: #aaa; margin-bottom: 12px; }
+        .inv-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+        .inv-slot {
+            width: 60px; height: 60px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 2px solid #333;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
+            cursor: pointer;
+        }
+        .inv-slot.hotbar-row { border-color: #2f5e42; }
+        .inv-slot.swap-selected { border-color: #facc15; box-shadow: 0 0 12px rgba(250,204,21,0.5); }
+        .inv-slot:hover { border-color: #4ade80; }
+        .inv-slot .icon { width: 40px; height: 40px; image-rendering: pixelated; pointer-events: none; }
+        .inv-slot .count { position: absolute; bottom: 2px; right: 4px; font-size: 12px; font-weight: bold; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
+        
+        /* Crafting */
+        #crafting { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 80; display: none; }
+        .crafting-panel {
+            background: rgba(20,20,40,0.95); border: 2px solid #4ade80; border-radius: 16px;
+            padding: 20px; width: 700px; max-width: 95vw; backdrop-filter: blur(20px);
+            box-shadow: 0 0 40px rgba(74,222,128,0.3); color: #fff;
+        }
+        .crafting-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .crafting-header h2 { color: #4ade80; }
+        .crafting-content { display: flex; gap: 20px; }
+        .recipes-list { flex: 1; max-height: 300px; overflow-y: auto; }
+        .recipe-item {
+            background: rgba(255,255,255,0.05); border-radius: 8px; padding: 12px; margin-bottom: 8px;
+            display: flex; align-items: center; gap: 12px; cursor: pointer; transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .recipe-item:hover, .recipe-item.selected { border-color: #4ade80; background: rgba(74,222,128,0.1); }
+        .recipe-icon { width: 48px; height: 48px; image-rendering: pixelated; flex-shrink: 0; }
+        .recipe-info { flex: 1; }
+        .recipe-name { font-weight: bold; color: #4ade80; margin-bottom: 4px; }
+        .recipe-ingredients { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #ccc; }
+        .ingredient { background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 4px; }
+        .ingredient.missing { color: #f87171; }
+        .crafting-details { width: 200px; flex-shrink: 0; }
+        .craft-btn { width: 100%; padding: 12px; background: linear-gradient(135deg, #4ade80, #22c55e); border: none; border-radius: 8px;
+            color: #1a1a2e; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 16px; }
+        .craft-btn:hover:not(:disabled) { transform: scale(1.02); box-shadow: 0 0 20px #4ade80; }
+        .craft-btn:disabled { background: #555; color: #888; cursor: not-allowed; }
+        
+        /* Stats */
+        #stats { position: fixed; top: 20px; right: 20px; z-index: 50; display: none; pointer-events: none; }
+        .stat { background: rgba(0,0,0,0.7); padding: 8px 16px; border-radius: 8px; margin-bottom: 8px;
+            border-left: 3px solid #4ade80; color: #fff; font-size: 14px; backdrop-filter: blur(10px); }
+        
+        /* Tooltip */
+        #tooltip { position: fixed; z-index: 90; display: none; pointer-events: none; }
+        .tooltip-content { background: rgba(0,0,0,0.9); border: 1px solid #4ade80; padding: 8px 12px; border-radius: 6px;
+            color: #fff; font-size: 13px; white-space: nowrap; box-shadow: 0 0 20px rgba(74,222,128,0.3); }
+        
+        /* Building preview */
+        #build-info { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); z-index: 50; display: none; pointer-events: none; }
+        .build-info-content { background: rgba(0,0,0,0.8); padding: 12px 24px; border-radius: 8px; color: #4ade80;
+            font-size: 14px; border: 1px solid #4ade80; backdrop-filter: blur(10px); }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <!-- Main Menu -->
+    <div id="mainMenu" class="menu">
+        <h1>TIMBERCRAFT 3D</h1>
+        <p style="color: #888; font-size: 18px;">Chop Trees • Build Houses • Survive</p>
+        <button id="startBtn">Start Game</button>
+        <button id="creditsBtn">Controls</button>
+    </div>
+    
+    <!-- Controls Menu -->
+    <div id="controlsMenu" class="menu hidden">
+        <h1>CONTROLS</h1>
+        <div style="text-align: left; max-width: 500px; color: #ccc; line-height: 2;">
+            <div><strong>WASD</strong> - Move</div>
+            <div><strong>Mouse</strong> - Look around (drag if pointer lock is blocked)</div>
+            <div><strong>Left Click</strong> - Chop tree / Break block</div>
+            <div><strong>Right Click</strong> - Place block (in Building Mode)</div>
+            <div><strong>1-6</strong> - Select hotbar slot</div>
+            <div><strong>E</strong> - Open Inventory</div>
+            <div><strong>C</strong> - Open Crafting</div>
+            <div><strong>B</strong> - Toggle Building Mode</div>
+            <div><strong>Shift</strong> - Sprint</div>
+            <div><strong>Space</strong> - Jump</div>
+            <div><strong>Esc</strong> - Pause Menu</div>
+        </div>
+        <button id="controlsBackBtn">Back</button>
+    </div>
+    
+    <!-- Pause Menu -->
+    <div id="pauseMenu" class="menu hidden">
+        <h1>PAUSED</h1>
+        <button id="resumeBtn">Resume</button>
+        <button id="pauseMainMenuBtn">Main Menu</button>
+    </div>
+    
+    <!-- HUD -->
+    <div id="hud">
+        <div class="hotbar" id="hotbar"></div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="stats"></div>
+    <div id="build-info"><div class="build-info-content"></div></div>
+    
+    <!-- Inventory -->
+    <div id="inventory">
+        <div class="inventory-panel">
+            <div class="inv-header">
+                <h2>Inventory</h2>
+                <button class="inv-close" id="invCloseBtn">&times;</button>
+            </div>
+            <div class="inv-hint">Top row is your Hotbar (keys 1-6). Click two slots to swap items.</div>
+            <div class="inv-grid" id="invGrid"></div>
+        </div>
+    </div>
+    
+    <!-- Crafting -->
+    <div id="crafting">
+        <div class="crafting-panel">
+            <div class="crafting-header">
+                <h2>Crafting</h2>
+                <button class="inv-close" id="craftCloseBtn">&times;</button>
+            </div>
+            <div class="crafting-content">
+                <div class="recipes-list" id="recipesList"></div>
+                <div class="crafting-details">
+                    <div id="recipeDetail" style="display: none;">
+                        <div id="detailIcon" class="recipe-icon" style="margin: 0 auto 12px;"></div>
+                        <div id="detailName" class="recipe-name" style="text-align: center; margin-bottom: 12px;"></div>
+                        <div id="detailIngredients" class="recipe-ingredients" style="justify-content: center; margin-bottom: 16px;"></div>
+                        <button class="craft-btn" id="craftBtn">Craft</button>
+                    </div>
+                    <div id="noSelection" style="text-align: center; color: #888; padding: 40px;">Select a recipe to craft</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Tooltip -->
+    <div id="tooltip"><div class="tooltip-content" id="tooltipText"></div></div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+    
+    // ============ GAME CONFIG ============
+    const CONFIG = {
+        player: { height: 1.7, radius: 0.35, speed: 6, sprintSpeed: 10, jumpForce: 8, gravity: 25 },
+        world: { size: 200, treeCount: 80, grassDensity: 2000 },
+        chopping: { baseDamage: 1, axeDamage: 5, treeHealth: 20, chopRange: 5, chopCooldown: 0.4 },
+        building: { placeRange: 7, blockTypes: ['log', 'plank', 'leaf'] }
+    };
+    
+    // ============ ITEM DEFINITIONS ============
+    const ITEMS = {
+        log: { name: 'Log', color: '#8B5E3C', icon: '🪵', stack: 64 },
+        plank: { name: 'Plank', color: '#DEB887', icon: '📦', stack: 64 },
+        leaf: { name: 'Leaves', color: '#228B22', icon: '🍃', stack: 64 },
+        stick: { name: 'Stick', color: '#A0522D', icon: '🌿', stack: 64 },
+        axe: { name: 'Axe', color: '#C0C0C0', icon: '🪓', stack: 1, damage: 5, durability: 100 }
+    };
+    
+    const BLOCK_COLORS = { log: 0x8B5E3C, plank: 0xDEB887, leaf: 0x228B22 };
+    
+    const RECIPES = [
+        { id: 'plank', result: { item: 'plank', count: 4 }, ingredients: [{ item: 'log', count: 1 }] },
+        { id: 'stick', result: { item: 'stick', count: 4 }, ingredients: [{ item: 'plank', count: 2 }] },
+        { id: 'axe', result: { item: 'axe', count: 1 }, ingredients: [{ item: 'stick', count: 3 }, { item: 'plank', count: 2 }] }
+    ];
+    
+    // ============ GAME STATE ============
+    let scene, camera, renderer, controls, ground;
+    let player = { velocity: new THREE.Vector3(), canJump: false };
+    let keys = {};
+    let pointers = { locked: false, fallback: false, dragging: false, dragMoved: false, lastX: 0, lastY: 0 };
+    let trees = [], grass = [], buildings = [], particles = [];
+    const droppedItems = [];
+    let inventory = Array(24).fill(null);
+    let hotbar = Array(6).fill(null);
+    let selectedSlot = 0;
+    let swapSlotIndex = null;
+    let buildingMode = false;
+    let lastChopTime = 0;
+    let selectedRecipe = null;
+    let gameStarted = false;
+    let clock = new THREE.Clock();
+    let raycaster = new THREE.Raycaster();
+    let buildPreview = null;
+    let tooltipTimer = null;
+    let suppressNextUnlockPause = false;
+    
+    // ============ INIT ============
+    function init() {
+        // Scene
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x87CEEB, 0.008);
+        scene.background = new THREE.Color(0x87CEEB);
+        
+        // Camera
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.rotation.order = 'YXZ';
+        camera.position.set(0, CONFIG.player.height, 0);
+        
+        // Renderer
+        renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        
+        // Controls
+        controls = new PointerLockControls(camera, renderer.domElement);
+        controls.addEventListener('lock', () => {
+            pointers.locked = true;
+            pointers.fallback = false;
+            removeClickHint();
+            updateHUDVisibility();
+        });
+        controls.addEventListener('unlock', () => {
+            pointers.locked = false;
+            if (suppressNextUnlockPause) {
+                suppressNextUnlockPause = false;
+                updateHUDVisibility();
+                return;
+            }
+            if (gameStarted && !isAnyModalOpen() && !isAnyMenuOpen()) {
+                showMenu('pauseMenu');
+            } else {
+                updateHUDVisibility();
+            }
+        });
+        
+        // Lighting
+        setupLighting();
+        
+        // World
+        createGround();
+        createTrees();
+        createGrass();
+        
+        // Inventory init
+        hotbar[0] = { item: 'log', count: 5 };
+        hotbar[1] = { item: 'plank', count: 10 };
+        updateHotbarUI();
+        updateInventoryUI();
+        
+        // Events
+        setupEvents();
+        
+        // Start loop
+        animate();
+    }
+    
+    function setupLighting() {
+        const sun = new THREE.DirectionalLight(0xFFF5E6, 2);
+        sun.position.set(100, 200, 50);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(2048, 2048);
+        sun.shadow.camera.near = 1;
+        sun.shadow.camera.far = 400;
+        sun.shadow.camera.left = -150;
+        sun.shadow.camera.right = 150;
+        sun.shadow.camera.top = 150;
+        sun.shadow.camera.bottom = -150;
+        sun.shadow.bias = -0.0005;
+        scene.add(sun);
+        
+        scene.add(new THREE.AmbientLight(0x87CEEB, 0.5));
+        scene.add(new THREE.HemisphereLight(0xFFF5E6, 0x8B7355, 0.8));
+    }
+    
+    function createGround() {
+        const size = CONFIG.world.size;
+        const geometry = new THREE.PlaneGeometry(size, size, 50, 50);
+        const positions = geometry.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+            const x = positions.getX(i);
+            const y = positions.getY(i);
+            positions.setZ(i, Math.sin(x * 0.1) * Math.cos(y * 0.1) * 0.5 + (Math.random() - 0.5) * 0.2);
+        }
+        geometry.computeVertexNormals();
+
+        const material = new THREE.MeshStandardMaterial({ 
+            color: 0x4a7c2e,
+            roughness: 0.9,
+            metalness: 0
+        });
+        ground = new THREE.Mesh(geometry, material);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        ground.userData = { type: 'ground' };
+        scene.add(ground);
+    }
+    
+    function createTrees() {
+        for (let i = 0; i < CONFIG.world.treeCount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 12 + Math.random() * (CONFIG.world.size * 0.4);
+            const x = Math.cos(angle) * radius;
+            const z = Math.sin(angle) * radius;
+            
+            if (Math.abs(x) < 8 && Math.abs(z) < 8) continue;
+            createTree(x, z);
+        }
+    }
+    
+    function createTree(x, z) {
+        const height = 5 + Math.random() * 3;
+        const trunkRadius = 0.4 + Math.random() * 0.2;
+        
+        const treeGroup = new THREE.Group();
+        treeGroup.position.set(x, 0, z);
+        treeGroup.userData = { type: 'tree', health: CONFIG.chopping.treeHealth, maxHealth: CONFIG.chopping.treeHealth, falling: false };
+        
+        const trunkGeo = new THREE.CylinderGeometry(trunkRadius * 0.8, trunkRadius, height, 8);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8B5E3C, roughness: 0.9, metalness: 0.1 });
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = height / 2;
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        treeGroup.add(trunk);
+        
+        const leafMat = new THREE.MeshStandardMaterial({ 
+            color: 0x228B22, roughness: 0.8, metalness: 0,
+            transparent: true, opacity: 0.9, alphaTest: 0.1
+        });
+        
+        for (let layer = 0; layer < 3; layer++) {
+            const leafGeo = new THREE.ConeGeometry(2.5 - layer * 0.5, 3, 8);
+            const leaves = new THREE.Mesh(leafGeo, leafMat);
+            leaves.position.y = height + 1 + layer * 1.5;
+            leaves.castShadow = true;
+            treeGroup.add(leaves);
+        }
+        
+        scene.add(treeGroup);
+        trees.push(treeGroup);
+    }
+    
+    function createGrass() {
+        const grassGeo = new THREE.PlaneGeometry(0.5, 0.5);
+        const grassMat = new THREE.MeshStandardMaterial({ 
+            color: 0x4ade80, transparent: true, opacity: 0.8,
+            side: THREE.DoubleSide, alphaTest: 0.1
+        });
+        
+        for (let i = 0; i < CONFIG.world.grassDensity; i++) {
+            const x = (Math.random() - 0.5) * CONFIG.world.size;
+            const z = (Math.random() - 0.5) * CONFIG.world.size;
+            if (Math.abs(x) < 6 && Math.abs(z) < 6) continue;
+            
+            const blade = new THREE.Mesh(grassGeo, grassMat);
+            blade.position.set(x, 0.2, z);
+            blade.rotation.y = Math.random() * Math.PI;
+            blade.rotation.x = (Math.random() - 0.5) * 0.3;
+            blade.scale.setScalar(0.5 + Math.random() * 0.5);
+            scene.add(blade);
+            grass.push(blade);
+        }
+    }
+    
+    // ============ BUILDING SYSTEM ============
+    function placeBlock(blockType, position) {
+        const color = BLOCK_COLORS[blockType] || BLOCK_COLORS.log;
+        const geo = new THREE.BoxGeometry(1, 1, 1);
+        const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.1 });
+        const block = new THREE.Mesh(geo, mat);
+        block.position.copy(position);
+        block.castShadow = true;
+        block.receiveShadow = true;
+        block.userData = { type: 'building', blockType };
+        scene.add(block);
+        buildings.push(block);
+        return block;
+    }
+    
+    function overlapsPlayer(blockPos) {
+        const r = CONFIG.player.radius;
+        const feetY = camera.position.y - CONFIG.player.height;
+        const headY = camera.position.y + 0.15;
+        return (
+            Math.abs(blockPos.x - camera.position.x) < (0.5 + r) &&
+            Math.abs(blockPos.z - camera.position.z) < (0.5 + r) &&
+            blockPos.y + 0.5 > feetY + 0.05 &&
+            blockPos.y - 0.5 < headY
+        );
+    }
+    
+    function getBuildPosition() {
+        raycaster.near = 0;
+        raycaster.far = CONFIG.building.placeRange;
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        
+        const targets = ground ? [...buildings, ground] : [...buildings];
+        const intersects = raycaster.intersectObjects(targets, false);
+        if (intersects.length === 0) return null;
+        
+        const hit = intersects[0];
+        const pos = hit.point.clone();
+        
+        if (hit.object === ground) {
+            pos.x = Math.round(pos.x);
+            pos.y = Math.round(pos.y);
+            pos.z = Math.round(pos.z);
+        } else {
+            const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+            pos.copy(hit.object.position).add(new THREE.Vector3(
+                Math.round(normal.x),
+                Math.round(normal.y),
+                Math.round(normal.z)
+            ));
+        }
+        
+        // Prevent placing inside an existing block
+        const occupied = buildings.some(b =>
+            b.position.x === pos.x && b.position.y === pos.y && b.position.z === pos.z
+        );
+        if (occupied) return null;
+        
+        // Prevent placing inside the player's body
+        if (overlapsPlayer(pos)) return null;
+        
+        return pos;
+    }
+    
+    function showBuildPreview() {
+        const info = document.getElementById('build-info');
+        const infoContent = info.querySelector('.build-info-content');
+        
+        if (!buildingMode || !isPlayingActive()) {
+            info.style.display = 'none';
+            if (buildPreview) buildPreview.visible = false;
+            return;
+        }
+        
+        const slot = hotbar[selectedSlot];
+        const hasBuildable = slot && CONFIG.building.blockTypes.includes(slot.item);
+        
+        if (!hasBuildable) {
+            info.style.display = 'block';
+            infoContent.textContent = 'Select Log, Plank, or Leaves in hotbar (1-6) to build | B to exit';
+            if (buildPreview) buildPreview.visible = false;
+            return;
+        }
+        
+        const pos = getBuildPosition();
+        if (pos) {
+            info.style.display = 'block';
+            infoContent.textContent = `Place ${ITEMS[slot.item].name} [Right Click] | B to exit`;
+            
+            if (!buildPreview) {
+                const geo = new THREE.BoxGeometry(1.01, 1.01, 1.01);
+                const mat = new THREE.MeshBasicMaterial({ 
+                    color: BLOCK_COLORS[slot.item], 
+                    transparent: true, 
+                    opacity: 0.45,
+                    depthTest: true
+                });
+                buildPreview = new THREE.Mesh(geo, mat);
+                scene.add(buildPreview);
+            }
+            buildPreview.position.copy(pos);
+            buildPreview.material.color.setHex(BLOCK_COLORS[slot.item]);
+            buildPreview.visible = true;
+        } else {
+            info.style.display = 'block';
+            infoContent.textContent = 'Aim at ground or a block within range | B to exit';
+            if (buildPreview) buildPreview.visible = false;
+        }
+    }
+    
+    function tryPlaceBlock() {
+        if (!buildingMode) return;
+        const slot = hotbar[selectedSlot];
+        if (!slot || !CONFIG.building.blockTypes.includes(slot.item)) {
+            showTooltip('Select a Log, Plank, or Leaves block in your hotbar!');
+            return;
+        }
+        const pos = getBuildPosition();
+        if (!pos) {
+            showTooltip('Cannot place block there!');
+            return;
+        }
+        placeBlock(slot.item, pos);
+        slot.count--;
+        if (slot.count <= 0) hotbar[selectedSlot] = null;
+        updateHotbarUI();
+        updateInventoryUI();
+    }
+    
+    // ============ CHOPPING SYSTEM ============
+    function tryChop() {
+        const now = performance.now() / 1000;
+        if (now - lastChopTime < CONFIG.chopping.chopCooldown) return;
+        lastChopTime = now;
+        
+        raycaster.near = 0;
+        raycaster.far = CONFIG.chopping.chopRange;
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        
+        const treeIntersects = raycaster.intersectObjects(trees, true);
+        const buildingIntersects = raycaster.intersectObjects(buildings, false);
+        
+        const treeDist = treeIntersects.length > 0 ? treeIntersects[0].distance : Infinity;
+        const blockDist = buildingIntersects.length > 0 ? buildingIntersects[0].distance : Infinity;
+        
+        if (treeDist < blockDist && treeIntersects.length > 0) {
+            let root = treeIntersects[0].object;
+            while (root.parent && root.userData.type !== 'tree') {
+                root = root.parent;
+            }
+            if (root.userData.type === 'tree' && !root.userData.falling) {
+                chopTree(root, treeIntersects[0].point);
+            }
+        } else if (buildingIntersects.length > 0) {
+            breakBlock(buildingIntersects[0].object);
+        }
+    }
+    
+    function chopTree(tree, hitPoint) {
+        const slot = hotbar[selectedSlot];
+        const damage = (slot && slot.item === 'axe') ? CONFIG.chopping.axeDamage : CONFIG.chopping.baseDamage;
+        
+        tree.userData.health -= damage;
+        
+        tree.children.forEach(child => {
+            if (child.material) {
+                child.material.emissive = new THREE.Color(0x330000);
+                setTimeout(() => {
+                    if (child.material) child.material.emissive = new THREE.Color(0x000000);
+                }, 100);
+            }
+        });
+        
+        if (hitPoint) createChopParticles(hitPoint);
+        
+        if (tree.userData.health <= 0) {
+            fallTree(tree);
+        }
+    }
+    
+    function fallTree(tree) {
+        tree.userData.falling = true;
+        const logCount = 3 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < logCount; i++) {
+            dropItem('log', tree.position.clone().add(new THREE.Vector3(
+                (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2
+            )));
+        }
+        for (let i = 0; i < 4; i++) {
+            dropItem('leaf', tree.position.clone().add(new THREE.Vector3(
+                (Math.random() - 0.5) * 3, 2 + Math.random() * 1.5, (Math.random() - 0.5) * 3
+            )));
+        }
+        
+        let angle = 0;
+        const fallAnimation = () => {
+            angle += 0.05;
+            tree.rotation.z = Math.sin(angle) * (Math.PI / 2);
+            if (angle < Math.PI / 2) {
+                requestAnimationFrame(fallAnimation);
+            } else {
+                scene.remove(tree);
+                trees = trees.filter(t => t !== tree);
+            }
+        };
+        fallAnimation();
+    }
+    
+    function breakBlock(block) {
+        const type = block.userData.blockType;
+        dropItem(type, block.position.clone());
+        scene.remove(block);
+        buildings = buildings.filter(b => b !== block);
+    }
+    
+    function createChopParticles(position) {
+        for (let i = 0; i < 8; i++) {
+            const geo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+            const mat = new THREE.MeshBasicMaterial({ color: 0x8B5E3C });
+            const particle = new THREE.Mesh(geo, mat);
+            particle.position.copy(position);
+            particle.userData = { 
+                vel: new THREE.Vector3(
+                    (Math.random() - 0.5) * 5, 
+                    Math.random() * 5 + 2, 
+                    (Math.random() - 0.5) * 5
+                ),
+                life: 1
+            };
+            scene.add(particle);
+            particles.push(particle);
+        }
+    }
+    
+    function updateParticles(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.position.addScaledVector(p.userData.vel, dt);
+            p.userData.vel.y -= 20 * dt;
+            p.userData.life -= dt;
+            p.scale.setScalar(Math.max(0.01, p.userData.life));
+            if (p.userData.life <= 0) {
+                scene.remove(p);
+                particles.splice(i, 1);
+            }
+        }
+    }
+    
+    // ============ ITEM DROPS ============
+    function dropItem(itemId, position) {
+        const item = ITEMS[itemId];
+        const geo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+        const mat = new THREE.MeshStandardMaterial({ color: item.color, emissive: item.color, emissiveIntensity: 0.3 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(position);
+        mesh.position.y = Math.max(0.5, mesh.position.y + 0.5);
+        mesh.userData = { itemId, count: 1, baseY: mesh.position.y, bobOffset: Math.random() * Math.PI * 2 };
+        scene.add(mesh);
+        droppedItems.push(mesh);
+    }
+    
+    function updateDroppedItems(dt) {
+        const bodyPos = camera.position.clone();
+        bodyPos.y -= CONFIG.player.height * 0.5;
+        for (let i = droppedItems.length - 1; i >= 0; i--) {
+            const item = droppedItems[i];
+            item.userData.bobOffset += dt * 3;
+            item.position.y = item.userData.baseY + Math.sin(item.userData.bobOffset) * 0.15;
+            item.rotation.y += dt;
+            
+            if (item.position.distanceTo(bodyPos) < 2.0) {
+                addToInventory(item.userData.itemId, item.userData.count);
+                scene.remove(item);
+                droppedItems.splice(i, 1);
+            }
+        }
+    }
+    
+    // ============ INVENTORY SYSTEM ============
+    function addToInventory(itemId, count) {
+        const itemDef = ITEMS[itemId];
+        let remaining = count;
+        
+        for (let i = 0; i < hotbar.length && remaining > 0; i++) {
+            if (hotbar[i] && hotbar[i].item === itemId && hotbar[i].count < itemDef.stack) {
+                const space = itemDef.stack - hotbar[i].count;
+                const add = Math.min(space, remaining);
+                hotbar[i].count += add;
+                remaining -= add;
+            }
+        }
+        for (let i = 0; i < hotbar.length && remaining > 0; i++) {
+            if (!hotbar[i]) {
+                const add = Math.min(remaining, itemDef.stack);
+                hotbar[i] = { item: itemId, count: add };
+                remaining -= add;
+            }
+        }
+        for (let i = 0; i < inventory.length && remaining > 0; i++) {
+            if (inventory[i] && inventory[i].item === itemId && inventory[i].count < itemDef.stack) {
+                const space = itemDef.stack - inventory[i].count;
+                const add = Math.min(space, remaining);
+                inventory[i].count += add;
+                remaining -= add;
+            }
+        }
+        for (let i = 0; i < inventory.length && remaining > 0; i++) {
+            if (!inventory[i]) {
+                const add = Math.min(remaining, itemDef.stack);
+                inventory[i] = { item: itemId, count: add };
+                remaining -= add;
+            }
+        }
+        
+        if (remaining > 0) {
+            dropItem(itemId, camera.position.clone().add(new THREE.Vector3(0, 0, -2)));
+        }
+        
+        updateHotbarUI();
+        updateInventoryUI();
+    }
+    
+    function canCraft(recipe) {
+        const totalItems = {};
+        [...hotbar, ...inventory].forEach(slot => {
+            if (slot) totalItems[slot.item] = (totalItems[slot.item] || 0) + slot.count;
+        });
+        return recipe.ingredients.every(ing => (totalItems[ing.item] || 0) >= ing.count);
+    }
+    
+    function consumeItems(ingredients) {
+        ingredients.forEach(ing => {
+            let needed = ing.count;
+            for (let i = 0; i < hotbar.length && needed > 0; i++) {
+                if (hotbar[i] && hotbar[i].item === ing.item) {
+                    const take = Math.min(hotbar[i].count, needed);
+                    hotbar[i].count -= take;
+                    needed -= take;
+                    if (hotbar[i].count <= 0) hotbar[i] = null;
+                }
+            }
+            for (let i = 0; i < inventory.length && needed > 0; i++) {
+                if (inventory[i] && inventory[i].item === ing.item) {
+                    const take = Math.min(inventory[i].count, needed);
+                    inventory[i].count -= take;
+                    needed -= take;
+                    if (inventory[i].count <= 0) inventory[i] = null;
+                }
+            }
+        });
+    }
+    
+    function craftSelected() {
+        if (!selectedRecipe || !canCraft(selectedRecipe)) return;
+        
+        consumeItems(selectedRecipe.ingredients);
+        addToInventory(selectedRecipe.result.item, selectedRecipe.result.count);
+        selectRecipe(selectedRecipe);
+        showTooltip(`Crafted ${selectedRecipe.result.count}x ${ITEMS[selectedRecipe.result.item].name}!`);
+    }
+    
+    // ============ UI FUNCTIONS ============
+    function createItemIcon(itemId, size = 36) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const item = ITEMS[itemId];
+        
+        ctx.fillStyle = item.color;
+        ctx.fillRect(2, 2, size - 4, size - 4);
+        
+        ctx.font = `${Math.floor(size * 0.65)}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#000';
+        ctx.fillText(item.icon, size / 2 + 1, size / 2 + 1);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(item.icon, size / 2, size / 2);
+        
+        return canvas;
+    }
+    
+    function updateHotbarUI() {
+        const container = document.getElementById('hotbar');
+        container.innerHTML = '';
+        hotbar.forEach((slot, i) => {
+            const div = document.createElement('div');
+            div.className = 'slot' + (i === selectedSlot ? ' selected' : '');
+            if (slot) {
+                const icon = createItemIcon(slot.item);
+                icon.className = 'icon';
+                div.appendChild(icon);
+                if (slot.count > 1) {
+                    const count = document.createElement('span');
+                    count.className = 'count';
+                    count.textContent = slot.count;
+                    div.appendChild(count);
+                }
+            }
+            const key = document.createElement('span');
+            key.className = 'key';
+            key.textContent = i + 1;
+            div.appendChild(key);
+            container.appendChild(div);
+        });
+    }
+    
+    function getCombinedSlot(idx) {
+        return idx < hotbar.length ? hotbar[idx] : inventory[idx - hotbar.length];
+    }
+    
+    function setCombinedSlot(idx, val) {
+        if (idx < hotbar.length) hotbar[idx] = val;
+        else inventory[idx - hotbar.length] = val;
+    }
+    
+    function updateInventoryUI() {
+        const container = document.getElementById('invGrid');
+        container.innerHTML = '';
+        const combined = [...hotbar, ...inventory];
+        combined.forEach((slot, i) => {
+            const div = document.createElement('div');
+            div.className = 'inv-slot'
+                + (i < hotbar.length ? ' hotbar-row' : '')
+                + (i === swapSlotIndex ? ' swap-selected' : '');
+            div.onclick = () => {
+                if (swapSlotIndex === null) {
+                    if (getCombinedSlot(i)) {
+                        swapSlotIndex = i;
+                        updateInventoryUI();
+                    }
+                } else {
+                    const a = getCombinedSlot(swapSlotIndex);
+                    const b = getCombinedSlot(i);
+                    setCombinedSlot(swapSlotIndex, b);
+                    setCombinedSlot(i, a);
+                    swapSlotIndex = null;
+                    updateInventoryUI();
+                    updateHotbarUI();
+                }
+            };
+            if (slot) {
+                const icon = createItemIcon(slot.item, 40);
+                icon.className = 'icon';
+                div.appendChild(icon);
+                if (slot.count > 1) {
+                    const count = document.createElement('span');
+                    count.className = 'count';
+                    count.textContent = slot.count;
+                    div.appendChild(count);
+                }
+            }
+            container.appendChild(div);
+        });
+    }
+    
+    function updateCraftingUI() {
+        const list = document.getElementById('recipesList');
+        list.innerHTML = '';
+        RECIPES.forEach(recipe => {
+            const can = canCraft(recipe);
+            const item = ITEMS[recipe.result.item];
+            const div = document.createElement('div');
+            div.className = 'recipe-item' + (recipe === selectedRecipe ? ' selected' : '') + (can ? '' : ' missing');
+            div.onclick = () => selectRecipe(recipe);
+            
+            const icon = createItemIcon(recipe.result.item, 48);
+            icon.className = 'recipe-icon';
+            div.appendChild(icon);
+            
+            const info = document.createElement('div');
+            info.className = 'recipe-info';
+            const name = document.createElement('div');
+            name.className = 'recipe-name';
+            name.textContent = `${item.name} x${recipe.result.count}`;
+            info.appendChild(name);
+            
+            const ingredients = document.createElement('div');
+            ingredients.className = 'recipe-ingredients';
+            recipe.ingredients.forEach(ing => {
+                const total = [...hotbar, ...inventory].filter(s => s && s.item === ing.item).reduce((sum, s) => sum + s.count, 0);
+                const span = document.createElement('span');
+                span.className = 'ingredient' + (total < ing.count ? ' missing' : '');
+                span.textContent = `${ITEMS[ing.item].name} ${total}/${ing.count}`;
+                ingredients.appendChild(span);
+            });
+            info.appendChild(ingredients);
+            div.appendChild(info);
+            list.appendChild(div);
+        });
+        
+        if (!selectedRecipe) {
+            document.getElementById('recipeDetail').style.display = 'none';
+            document.getElementById('noSelection').style.display = 'block';
+        }
+    }
+    
+    function selectRecipe(recipe) {
+        selectedRecipe = recipe;
+        document.getElementById('noSelection').style.display = 'none';
+        const detail = document.getElementById('recipeDetail');
+        detail.style.display = 'block';
+        
+        const item = ITEMS[recipe.result.item];
+        const newIcon = createItemIcon(recipe.result.item, 64);
+        newIcon.id = 'detailIcon';
+        newIcon.className = 'recipe-icon';
+        newIcon.style.margin = '0 auto 12px';
+        newIcon.style.display = 'block';
+        document.getElementById('detailIcon').replaceWith(newIcon);
+        document.getElementById('detailName').textContent = `${item.name} x${recipe.result.count}`;
+        
+        const ingredientsDiv = document.getElementById('detailIngredients');
+        ingredientsDiv.innerHTML = '';
+        recipe.ingredients.forEach(ing => {
+            const total = [...hotbar, ...inventory].filter(s => s && s.item === ing.item).reduce((sum, s) => sum + s.count, 0);
+            const span = document.createElement('span');
+            span.className = 'ingredient' + (total < ing.count ? ' missing' : '');
+            span.textContent = `${ITEMS[ing.item].name} ${total}/${ing.count}`;
+            ingredientsDiv.appendChild(span);
+        });
+        
+        const btn = document.getElementById('craftBtn');
+        btn.disabled = !canCraft(recipe);
+        btn.textContent = canCraft(recipe) ? 'Craft' : 'Missing Materials';
+        
+        updateCraftingUI();
+    }
+    
+    function showTooltip(text) {
+        const tooltip = document.getElementById('tooltip');
+        const tooltipText = document.getElementById('tooltipText');
+        tooltipText.textContent = text;
+        tooltip.style.display = 'block';
+        tooltip.style.left = '50%';
+        tooltip.style.top = '80px';
+        tooltip.style.transform = 'translateX(-50%)';
+        if (tooltipTimer) clearTimeout(tooltipTimer);
+        tooltipTimer = setTimeout(() => tooltip.style.display = 'none', 2000);
+    }
+    
+    function updateStats() {
+        const container = document.getElementById('stats');
+        const slot = hotbar[selectedSlot];
+        container.innerHTML = `
+            <div class="stat">Pos: ${camera.position.x.toFixed(1)}, ${camera.position.y.toFixed(1)}, ${camera.position.z.toFixed(1)}</div>
+            <div class="stat">Trees: ${trees.length}</div>
+            <div class="stat">Blocks: ${buildings.length}</div>
+            <div class="stat">Selected: ${slot ? ITEMS[slot.item].name + ' x' + slot.count : 'Empty'}</div>
+            <div class="stat">${buildingMode ? '🔨 Building Mode' : '⛏ Survival Mode'}</div>
+        `;
+    }
+    
+    function isElementOpen(id) {
+        return getComputedStyle(document.getElementById(id)).display !== 'none';
+    }
+    
+    function isAnyModalOpen() {
+        return isElementOpen('inventory') || isElementOpen('crafting');
+    }
+    
+    function isAnyMenuOpen() {
+        return Array.from(document.querySelectorAll('.menu')).some(m => !m.classList.contains('hidden'));
+    }
+    
+    function isPlayingActive() {
+        return gameStarted && (pointers.locked || pointers.fallback) && !isAnyMenuOpen() && !isAnyModalOpen();
+    }
+    
+    function removeClickHint() {
+        const hint = document.getElementById('clickHint');
+        if (hint) hint.remove();
+    }
+    
+    function updateHUDVisibility() {
+        const show = isPlayingActive();
+        document.getElementById('hud').style.display = show ? 'block' : 'none';
+        document.getElementById('crosshair').style.display = show ? 'block' : 'none';
+        document.getElementById('stats').style.display = show ? 'block' : 'none';
+        if (!show) {
+            document.getElementById('build-info').style.display = 'none';
+            if (buildPreview) buildPreview.visible = false;
+        }
+    }
+    
+    function safeLockPointer() {
+        removeClickHint();
+        try {
+            const p = renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock();
+            if (p && typeof p.catch === 'function') {
+                p.catch(() => enableFallbackLook());
+            }
+            setTimeout(() => {
+                if (gameStarted && !pointers.locked && !pointers.fallback && !isAnyMenuOpen() && !isAnyModalOpen()) {
+                    enableFallbackLook();
+                }
+            }, 300);
+        } catch (err) {
+            enableFallbackLook();
+        }
+    }
+    
+    function safeUnlockPointer() {
+        if (document.pointerLockElement) {
+            suppressNextUnlockPause = true;
+            document.exitPointerLock();
+        }
+    }
+    
+    function enableFallbackLook() {
+        if (!gameStarted) return;
+        pointers.fallback = true;
+        removeClickHint();
+        updateHUDVisibility();
+        showTooltip('Drag mouse or use Arrow keys to look • WASD to walk');
+    }
+    
+    // ============ MENU FUNCTIONS ============
+    function showMenu(id) {
+        document.querySelectorAll('.menu').forEach(m => m.classList.add('hidden'));
+        document.getElementById(id).classList.remove('hidden');
+        if (id === 'mainMenu') {
+            gameStarted = false;
+            buildingMode = false;
+            pointers.fallback = false;
+            document.getElementById('inventory').style.display = 'none';
+            document.getElementById('crafting').style.display = 'none';
+        }
+        removeClickHint();
+        safeUnlockPointer();
+        updateHUDVisibility();
+    }
+    
+    function toggleInventory() {
+        if (!gameStarted || isAnyMenuOpen()) return;
+        const inv = document.getElementById('inventory');
+        const isOpen = isElementOpen('inventory');
+        swapSlotIndex = null;
+        inv.style.display = isOpen ? 'none' : 'block';
+        document.getElementById('crafting').style.display = 'none';
+        if (!isOpen) {
+            updateInventoryUI();
+            safeUnlockPointer();
+            updateHUDVisibility();
+        } else {
+            updateHUDVisibility();
+            if (!pointers.fallback) safeLockPointer();
+        }
+    }
+    
+    function toggleCrafting() {
+        if (!gameStarted || isAnyMenuOpen()) return;
+        const craft = document.getElementById('crafting');
+        const isOpen = isElementOpen('crafting');
+        craft.style.display = isOpen ? 'none' : 'block';
+        document.getElementById('inventory').style.display = 'none';
+        if (!isOpen) {
+            updateCraftingUI();
+            safeUnlockPointer();
+            updateHUDVisibility();
+        } else {
+            updateHUDVisibility();
+            if (!pointers.fallback) safeLockPointer();
+        }
+    }
+    
+    // ============ INPUT HANDLING ============
+    function setupEvents() {
+        document.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            
+            if (e.code === 'Escape') {
+                if (isElementOpen('inventory')) toggleInventory();
+                else if (isElementOpen('crafting')) toggleCrafting();
+                else if (gameStarted && !isAnyMenuOpen()) showMenu('pauseMenu');
+                return;
+            }
+            
+            if (!gameStarted || isAnyMenuOpen()) return;
+            
+            if (e.code === 'KeyE') { toggleInventory(); return; }
+            if (e.code === 'KeyC') { toggleCrafting(); return; }
+            
+            if (isAnyModalOpen()) return;
+            
+            if (e.code >= 'Digit1' && e.code <= 'Digit6') {
+                selectedSlot = parseInt(e.code.replace('Digit', ''), 10) - 1;
+                updateHotbarUI();
+            }
+            if (e.code === 'KeyB') {
+                buildingMode = !buildingMode;
+                showTooltip(buildingMode ? 'Building Mode ON (Right-click to place)' : 'Building Mode OFF');
+            }
+        });
+        document.addEventListener('keyup', e => { keys[e.code] = false; });
+        
+        // Mouse
+        renderer.domElement.addEventListener('mousedown', e => {
+            if (!isPlayingActive()) return;
+            if (pointers.locked) {
+                if (e.button === 0) tryChop();
+                if (e.button === 2 && buildingMode) tryPlaceBlock();
+            } else if (pointers.fallback) {
+                pointers.dragging = true;
+                pointers.dragMoved = false;
+                pointers.lastX = e.clientX;
+                pointers.lastY = e.clientY;
+            }
+        });
+        
+        window.addEventListener('mousemove', e => {
+            if (!pointers.fallback || !pointers.dragging || !isPlayingActive()) return;
+            const dx = e.clientX - pointers.lastX;
+            const dy = e.clientY - pointers.lastY;
+            pointers.lastX = e.clientX;
+            pointers.lastY = e.clientY;
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) pointers.dragMoved = true;
+            camera.rotation.y -= dx * 0.004;
+            camera.rotation.x = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, camera.rotation.x - dy * 0.004));
+        });
+        
+        window.addEventListener('mouseup', e => {
+            if (!pointers.fallback || !pointers.dragging) return;
+            const wasClick = !pointers.dragMoved;
+            pointers.dragging = false;
+            if (wasClick && isPlayingActive()) {
+                if (e.button === 0) tryChop();
+                if (e.button === 2 && buildingMode) tryPlaceBlock();
+            }
+        });
+        
+        document.addEventListener('contextmenu', e => e.preventDefault());
+        
+        renderer.domElement.addEventListener('click', () => {
+            if (gameStarted && !pointers.locked && !pointers.fallback && !isAnyMenuOpen() && !isAnyModalOpen()) {
+                safeLockPointer();
+            }
+        });
+        
+        document.addEventListener('pointerlockerror', enableFallbackLook);
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // Menu & UI buttons
+        document.getElementById('startBtn').onclick = startGame;
+        document.getElementById('creditsBtn').onclick = () => showMenu('controlsMenu');
+        document.getElementById('controlsBackBtn').onclick = () => showMenu('mainMenu');
+        document.getElementById('resumeBtn').onclick = resumeGame;
+        document.getElementById('pauseMainMenuBtn').onclick = () => showMenu('mainMenu');
+        document.getElementById('invCloseBtn').onclick = toggleInventory;
+        document.getElementById('craftCloseBtn').onclick = toggleCrafting;
+        document.getElementById('craftBtn').onclick = craftSelected;
+    }
+    
+    function startGame() {
+        gameStarted = true;
+        document.querySelectorAll('.menu').forEach(m => m.classList.add('hidden'));
+        removeClickHint();
+        safeLockPointer();
+        updateHUDVisibility();
+    }
+    
+    function resumeGame() {
+        document.getElementById('pauseMenu').classList.add('hidden');
+        removeClickHint();
+        if (!pointers.fallback) safeLockPointer();
+        updateHUDVisibility();
+    }
+    
+    // ============ PLAYER MOVEMENT & COLLISION ============
+    function collidesAtXZ(x, z, feetY, headY) {
+        const r = CONFIG.player.radius;
+        for (const b of buildings) {
+            const bp = b.position;
+            if (
+                Math.abs(x - bp.x) < (0.5 + r) &&
+                Math.abs(z - bp.z) < (0.5 + r) &&
+                bp.y + 0.5 > feetY + 0.25 &&
+                bp.y - 0.5 < headY
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    function updatePlayer(dt) {
+        if (!isPlayingActive()) return;
+        
+        // Arrow keys look support (helpful in fallback/trackpad mode)
+        const lookSpeed = 2.0 * dt;
+        if (keys['ArrowLeft']) camera.rotation.y += lookSpeed;
+        if (keys['ArrowRight']) camera.rotation.y -= lookSpeed;
+        if (keys['ArrowUp']) camera.rotation.x = Math.min(Math.PI / 2 - 0.01, camera.rotation.x + lookSpeed);
+        if (keys['ArrowDown']) camera.rotation.x = Math.max(-Math.PI / 2 + 0.01, camera.rotation.x - lookSpeed);
+        
+        const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? CONFIG.player.sprintSpeed : CONFIG.player.speed;
+        const forward = new THREE.Vector3();
+        camera.getWorldDirection(forward);
+        forward.y = 0;
+        if (forward.lengthSq() > 0) forward.normalize();
+        const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+        
+        const moveDir = new THREE.Vector3();
+        if (keys['KeyW']) moveDir.add(forward);
+        if (keys['KeyS']) moveDir.sub(forward);
+        if (keys['KeyD']) moveDir.add(right);
+        if (keys['KeyA']) moveDir.sub(right);
+        
+        if (moveDir.lengthSq() > 0) {
+            moveDir.normalize();
+            player.velocity.x = moveDir.x * speed;
+            player.velocity.z = moveDir.z * speed;
+        } else {
+            const damping = Math.exp(-15 * dt);
+            player.velocity.x *= damping;
+            player.velocity.z *= damping;
+        }
+        
+        // Gravity & Jump
+        player.velocity.y -= CONFIG.player.gravity * dt;
+        if (keys['Space'] && player.canJump) {
+            player.velocity.y = CONFIG.player.jumpForce;
+            player.canJump = false;
+        }
+        
+        const feetY = camera.position.y - CONFIG.player.height;
+        const headY = camera.position.y + 0.15;
+        const halfWorld = CONFIG.world.size * 0.5 - 1;
+        
+        // Resolve X
+        let nextX = Math.max(-halfWorld, Math.min(halfWorld, camera.position.x + player.velocity.x * dt));
+        if (collidesAtXZ(nextX, camera.position.z, feetY, headY)) {
+            nextX = camera.position.x;
+            player.velocity.x = 0;
+        }
+        
+        // Resolve Z
+        let nextZ = Math.max(-halfWorld, Math.min(halfWorld, camera.position.z + player.velocity.z * dt));
+        if (collidesAtXZ(nextX, nextZ, feetY, headY)) {
+            nextZ = camera.position.z;
+            player.velocity.z = 0;
+        }
+        
+        // Ground and block-top collision
+        raycaster.near = 0;
+        raycaster.far = CONFIG.player.height + 50;
+        raycaster.set(new THREE.Vector3(nextX, camera.position.y, nextZ), new THREE.Vector3(0, -1, 0));
+        const supportTargets = ground ? [ground, ...buildings] : [...buildings];
+        const supportHits = raycaster.intersectObjects(supportTargets, false);
+        
+        let supportY = 0;
+        if (supportHits.length > 0) {
+            const validHit = supportHits.find(h => h.point.y <= camera.position.y - 0.1);
+            if (validHit) supportY = validHit.point.y;
+        }
+        
+        const minEyeY = supportY + CONFIG.player.height;
+        let nextY = camera.position.y + player.velocity.y * dt;
+        
+        // Ceiling check
+        if (player.velocity.y > 0 && buildings.length > 0) {
+            raycaster.near = 0;
+            raycaster.far = 0.4;
+            raycaster.set(new THREE.Vector3(nextX, camera.position.y, nextZ), new THREE.Vector3(0, 1, 0));
+            const ceilHits = raycaster.intersectObjects(buildings, false);
+            if (ceilHits.length > 0) {
+                player.velocity.y = 0;
+                nextY = camera.position.y;
+            }
+        }
+        
+        if (nextY <= minEyeY) {
+            nextY = minEyeY;
+            player.velocity.y = 0;
+            player.canJump = true;
+        } else {
+            player.canJump = false;
+        }
+        
+        camera.position.set(nextX, nextY, nextZ);
+    }
+    
+    // ============ ANIMATION LOOP ============
+    function animate() {
+        requestAnimationFrame(animate);
+        
+        const dt = Math.min(clock.getDelta(), 0.1);
+        
+        updatePlayer(dt);
+        updateParticles(dt);
+        updateDroppedItems(dt);
+        
+        trees.forEach(tree => {
+            if (!tree.userData.falling) {
+                tree.children.forEach((child, i) => {
+                    if (i > 0) child.rotation.y += Math.sin(Date.now() * 0.001 + tree.position.x + i) * 0.0005;
+                });
+            }
+        });
+        
+        if (isPlayingActive()) {
+            removeClickHint();
+            showBuildPreview();
+            updateStats();
+        }
+        
+        renderer.render(scene, camera);
+    }
+    
+    // Start
+    init();
+    </script>
+</body>
+</html>
